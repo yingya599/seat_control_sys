@@ -1,0 +1,92 @@
+﻿公共自习室工位系统
+运行与实验说明
+
+一　先在 Windows 不接设备跑通
+1. 解压整个 ZIP。64 位 Windows 双击 run-demo.bat，包内已带 Python 和依赖。
+   也可在项目目录执行 py -3 app.py --open。
+2. 浏览器打开 http://127.0.0.1:8080/。黑色终端窗口要保持。
+   默认账号 A / seat-a、B / seat-b、admin / seat-admin。
+   手机端是可直接用手机浏览器访问的网页，无需安装本项目的 App。
+   手机用 A 或 B 登录，电脑用 admin 登录，两边会同步工位状态。
+   用不同浏览器或独立浏览器配置文件登录。普通标签页共用登录状态。
+3. 用 A 申请工位并点到场签到。演示模式下，管理员页面模拟实体屏，显示六位码。
+   用 A 输入该码，然后点开启台灯。2 秒左右模拟照度升高并进入工作中。
+4. 用 B 加入候补。A 关灯后约 15 秒收到提醒。重新开灯可保留工位。
+   再关一次灯，这次等完两段计时。A 的权限失效，B 获得到场资格。
+5. 管理页可模拟高照度、低照度和掉线，也可下载事件记录。
+   启动配置保存在 settings.json。停止后用 Ctrl+C 在终端退出。
+6. 手机和电脑接入同一个可互访的 Wi-Fi，用手机浏览器打开终端打印的「手机网址」。
+   打印多个地址时，在 Windows 用 ipconfig 确认 Wi-Fi 网卡的 IPv4，例如
+   http://192.168.1.23:8080/。手机不要填 127.0.0.1。网页打不开时
+   先检查防火墙和 Wi-Fi 是否隔离客户端。学校网络未必允许设备互访。
+
+二　实验室硬件模式
+实验模式需要现场确认三件事：TFT 驱动／引脚、外置台灯控制接口、光照来源。
+板上型号、TFT 引脚、背光和外置灯接口目前没有实物验证。桌面模式用的是模拟端。
+固件已经按 ATmega328P 3.3V / 8MHz 目标编译验证；编译不会验证实际接线。
+
+1. 在 Arduino IDE 打开 firmware/StationDisplay/StationDisplay.ino。
+   用库管理器安装 Adafruit ST7735 and ST7789 Library、DHT sensor library，
+   以及 IDE 提示的相关依赖。无法联网时，firmware/libraries-offline 内带库 ZIP，
+   可用 Arduino IDE 的「项目 → 加载库 → 添加 .ZIP 库」解包安装。
+   板型选 Arduino Pro or Pro Mini，
+   处理器选 ATmega328P (3.3V, 8 MHz)，端口选接入实验板的串口。
+2. 看同一实验板上已能运行的屏幕示例或电路资料，再核对 BoardConfig.h。
+   现有显示代码为 128×128 ST7735 profile。2019.1 NB-IoT 板默认使用
+   课程 UTFT 示例的映射：SDA=D7、SCL=D8、CS=D5、RES=D4、DC=D6。
+   其他批次请核对屏幕与接线。TFT_BL=-1 时关闭画面，背光不保证断电。
+   需要真熄背光时，配置实际由 Arduino 控制的背光引脚，或记录该项未验证。
+3. 将 SEAT_LAMP_PIN 配为已确认的低压控制接口。默认 -1 禁用外置灯输出。
+   核对有源电平 LAMP_ON。若灯具具备独立状态反馈，在核对接口后设置
+   SEAT_FEEDBACK_PIN 和 LAMP_FEEDBACK_ON。不要把台灯的供电端接入开发板。
+   未找到可控接口时，可以用桌面模式验收业务流程。
+4. 光照来源二选一。
+   mqtt：用指导书第九章的 Sensor Spot，把有光感的安卓手机固定在桌边。
+   Broker IP 填电脑 LAN IP，TCP 1883，Topic android/sensor，QoS 0 或 1，
+   MQTT 5 或 3.1.1，开启用户名 seat 和口令 lab-light-2026，关闭 SSL 和 WebSocket。
+   勾选 Light 并保持发布；可用另一部手机或电脑浏览器当操作端。
+   本包内置教学 MQTT 接收端，供 Sensor Spot 发布，无需另开旧 mqtt-server.exe。
+   serial：仅在实验室确有兼容 BH1750 模块、接口已核对时使用。
+   BoardConfig.h 将 SEAT_BH1750 设为 1，核对 I2C 地址，配置 light_source 为 serial。
+5. 上传固件后，关闭 Arduino 串口监视器。双击 run-hardware.bat 一次会创建
+   hardware.json。在里面填实际 serial_port（Windows 例如 COM4）和光照来源，
+   再运行一次。64 位 Windows 使用包内 Python 及 vendor 依赖。wheels 可供其他平台离线安装。
+   Mac 或 Linux 可在项目目录运行：
+     python3 -m pip install --no-index --find-links wheels pyserial paho-mqtt
+     python3 app.py --config hardware.json --db hardware.sqlite3 --open
+6. 本项目默认 require_lamp_feedback=true。实物模式必须收到独立灯态回执才
+   完成交接。如果现场只有控制输出、没有反馈，可把它改为 false 来联调。
+   管理页显示「输出开／关」，这项结果只能证明控制输出，不证明实体灯动作。
+7. 光照开关标定：固定测点，分别记下台灯开和关的稳定读数；设置 low_lx 与
+   high_lx，使关灯值低于前者，开灯值高于后者。两组读数重叠就调整测点。
+   120 / 250 lx 只是演示值。三次稳定样本才更新状态，默认 10 秒无读数暂停。
+8. 实验 LAN 可改 settings.json 或 hardware.json 中端口、账号密码和 MQTT
+   账号密码。不要暴露到公网。手机前台实时显示提醒；它不是锁屏推送。
+9. 可选 ThingsCloud 镜像。设置 thingscloud.enabled=true，填设备 MQTT host
+   和端口，并设置 THINGSCLOUD_ACCESS_TOKEN、THINGSCLOUD_PROJECT_KEY 环境变量。
+   Python 通过 attributes 发送已配置的属性，可以在平台预建
+   switch_state、occupied、illuminance、temperature、humidity。
+   云端只做数据展示，现场签到和灯控在本地完成。未启用时无需联网。
+
+三　现场验收
+权限：A 未签到、B 排队和旧会话三种情况都应无法开灯；A 现场读码后可开灯。
+空闲：低照取得稳定样本后开始计时。第一次超时只提醒，恢复工作可取消。
+交接：第二次无人响应后撤权、关灯、熄屏。关灯和清屏有回执才传给下一位。
+断线：照度丢失时暂停计时。灯态无法确认时保留故障并暂停交接。
+浏览器刷新不会重置计时。服务重启后恢复候补和事件记录，核验关灯后给候补发出新的到场资格。
+首版采用单工位和两个用户；重启时原会话的用灯权限作废，必须重新签到。
+管理页面与设备联调分别保留证据。以真实灯、屏和读数为硬件验收依据。
+
+四　文件
+app.py         网页接口、服务启动、设备和传感器接入
+engine.py      工位状态、权限、提醒、候补和事件记录
+devices.py     桌面模拟及 USB 串口适配
+broker.py      Sensor Spot MQTT 3.1.1 / 5 数据接入
+web/           手机操作页和电脑管理页
+firmware/      Arduino 草图和板型配置
+tests/         可重复运行的程序验收脚本
+wheels/        两个可离线安装的 Python 依赖（原包许可证保留）
+
+第三方组件
+CPython 3.13.17 Windows x64 嵌入版来自 https://www.python.org/downloads/release/python-31317/ 。
+Python 分发许可证见 runtime-win-x64/LICENSE.txt，依赖许可证保存在 vendor 中。

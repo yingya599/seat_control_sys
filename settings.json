@@ -1,0 +1,23 @@
+{
+  "mode": "demo",
+  "host": "0.0.0.0",
+  "web_port": 8080,
+  "serial_port": "",
+  "require_lamp_feedback": true,
+  "thingscloud": {"enabled": false, "host": "", "port": 1883, "interval_s": 120},
+  "light_source": "demo",
+  "mqtt_host": "0.0.0.0",
+  "mqtt_port": 1883,
+  "mqtt_topic": "android/sensor",
+  "mqtt_user": "seat",
+  "mqtt_password": "lab-light-2026",
+  "low_lx": 120,
+  "high_lx": 250,
+  "stable_samples": 3,
+  "offline_s": 10,
+  "idle_s": 15,
+  "warn_s": 15,
+  "extend_s": 15,
+  "arrival_s": 45,
+  "accounts": {"A": "seat-a", "B": "seat-b", "admin": "seat-admin"}
+}

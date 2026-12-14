@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自习室工位</title><link rel="stylesheet" href="/style.css"><script src="/ui.js" defer></script></head>
+<body>
+<header><div class="frame header"><a href="/" class="brand"><span class="mark" aria-hidden="true">▥</span>自习室工位</a><span id="identity"></span><button id="logout" class="secondary" hidden>退出</button></div></header>
+<main class="frame">
+<section id="sign-in" class="sheet login" hidden>
+  <p class="eyebrow">公共自习室</p><h1>登录工位系统</h1>
+  <form id="login"><label>账号<select name="user"><option>A</option><option>B</option><option value="admin">管理员</option></select></label>
+  <label>口令 <input type="password" name="password" required autocomplete="current-password"></label>
+  <button>登录</button></form>
+</section>
+<div id="app" hidden>
+<section class="heading"><div><p class="eyebrow">公共自习室 · A 区</p><h1>01 号工位</h1></div><span id="mode" class="tag"></span></section>
+<div id="notice" class="notice" role="status" hidden></div>
+<div class="grid">
+<section class="sheet station"><p class="eyebrow">当前工位</p><h2 id="phase"></h2><p id="hint" class="muted"></p>
+<div id="countdown" class="countdown" aria-live="off" hidden></div>
+<div id="actions" class="actions"></div>
+<form id="code" hidden><label>工位屏上的 6 位签到码<input name="code" maxlength="6" minlength="6" pattern="[0-9]{6}" inputmode="numeric" required autocomplete="off"></label><button>确认签到</button></form>
+</section>
+<section class="sheet data"><div class="metrics">
+<div><p class="eyebrow">实时照度</p><strong id="lux">—</strong><small> lx</small></div>
+<div><p class="eyebrow">台灯</p><strong id="lamp">—</strong></div>
+</div><canvas id="trend" width="440" height="96" role="img" aria-label="近期照度趋势"></canvas>
+<div class="subline"><span id="sensor"></span><span id="device"></span></div>
+<div id="env" class="muted"></div>
+</section>
+</div>
+<section class="sheet queue"><h2>候补队列</h2><p id="queue"></p></section>
+<section id="admin" class="grid" hidden>
+<div class="sheet"><h2>终端与调试</h2><p id="screen"></p>
+<div id="mock" hidden><p class="muted">用下面的选项模拟桌面亮度或传感器掉线。</p>
+<div class="actions" id="sim"><button class="secondary" data-light="auto">随台灯变化</button><button class="secondary" data-light="high">亮</button><button class="secondary" data-light="low">暗</button><button class="secondary" data-light="offline">停止上报</button></div></div>
+</div>
+<div class="sheet"><h2>最近事件</h2><a href="/api/events" download="工位事件.json">导出事件记录</a><ol id="events" class="events"></ol></div>
+</section></div>
+<p id="error" role="alert" hidden></p>
+</main></body></html>
