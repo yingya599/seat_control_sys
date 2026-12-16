@@ -34,7 +34,6 @@ class Seat:
         self.off_confirmed = False
         self.lamp, self.sample_at, self.lux = None, None, None
         self.bright, self.band, self.streak = None, None, 0
-        self.ever_worked = False
         self.displayed, self.screen_ok = None, False
         self.last_retry, self.alerts = -math.inf, {}
         self.samples = deque(maxlen=60)
@@ -142,15 +141,16 @@ class Seat:
             self.invite()
             return
         if self.owner:
-            if self.lamp is True and self.sensor_ready() and self.bright:
+            # Only Sensor Spot's stable light reading drives the idle countdown.
+            if not self.sensor_ready():
+                if self.went_offline is None:
+                    self.went_offline = now
+            elif self.bright:
                 if self.phase == "warning":
                     self.alerts.pop(self.owner, None)
                 if self.phase != "working":
                     self.log(f"{self.owner} · 确认工作照度")
-                self.phase, self.ends, self.went_offline, self.ever_worked = "working", None, None, True
-            elif not self.sensor_ready() or (self.lamp is True and not self.ever_worked):
-                if self.went_offline is None:
-                    self.went_offline = now
+                self.phase, self.ends, self.went_offline = "working", None, None
             else:
                 if self.went_offline is not None and self.ends is not None:
                     self.ends += now - self.went_offline
@@ -213,7 +213,7 @@ class Seat:
                 self.db.commit()
                 self.session = secrets.token_hex(10)
                 self.lamp, self.ends, self.went_offline = False, None, None
-                self.extended, self.ever_worked = False, False
+                self.extended = False
                 self.log(f"{user} · 现场签到成功")
             elif action in ("lamp", "extend", "end"):
                 if user != self.owner or data.get("session") != self.session:

@@ -24,6 +24,7 @@ from engine import RuleError, Seat
 ROOT = Path(__file__).resolve().parent
 ASSETS = {"/": ("index.html", "text/html"), "/ui.js": ("ui.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+LOGIN_DURATION_S = 12 * 60 * 60
 
 
 def lan_addresses():
@@ -156,11 +157,13 @@ def serve(cfg, db, open_browser):
                 name, mime = ASSETS[self.path]
                 self.send(200, (ROOT / "web" / name).read_bytes(), mime)
             elif self.path == "/api/state":
-                user = self.user()
+                with seat.lock:
+                    user = self.user()
+                    snapshot = seat.view(user) if user else None
                 if not user:
                     self.json(401, {"error": "请登录。"})
                 else:
-                    self.json(200, {"user": user, **seat.view(user)})
+                    self.json(200, {"user": user, **snapshot})
             elif self.path == "/api/events":
                 if self.user() != "admin":
                     return self.json(403, {"error": "需要管理员权限。"})
@@ -188,34 +191,55 @@ def serve(cfg, db, open_browser):
                 expected = cfg["accounts"].get(who) if isinstance(who, str) else None
                 if not expected or not secrets.compare_digest(expected.encode(), str(data.get("password", "")).encode()):
                     return self.json(403, {"error": "账号或口令错误。"})
-                token = secrets.token_urlsafe(32)
-                with token_lock:
+                browser_token = self.token()
+                with seat.lock, token_lock:
+                    now = time.time()
                     for key, (_, expiry) in list(tokens.items()):
-                        if expiry < time.time():
+                        if expiry <= now:
                             del tokens[key]
-                    tokens[token] = who, time.time() + 43200
+                    active_token = None
+                    if who in ("A", "B"):
+                        active_token = next((key for key, (account, _) in tokens.items() if account == who), None)
+                    if active_token is None:
+                        previous_login = tokens.get(browser_token)
+                        if previous_login and previous_login[0] in ("A", "B"):
+                            del tokens[browser_token]
+                        token = secrets.token_urlsafe(32)
+                        tokens[token] = who, now + LOGIN_DURATION_S
+                    else:
+                        token = active_token if active_token == browser_token else None
+                if token is None:
+                    return self.json(409, {"error": "该账号已在其他设备登录，请先在原设备退出。"})
                 return self.json(200, {"user": who}, f"seat={token}; HttpOnly; SameSite=Strict; Path=/")
-            user = self.user()
-            if not user:
-                return self.json(401, {"error": "请登录。"})
-            if self.path == "/api/logout":
-                with token_lock:
-                    tokens.pop(self.token(), None)
-                return self.json(200, {}, "seat=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/")
-            if self.path == "/api/demo":
-                if user != "admin" or cfg["light_source"] != "demo":
-                    return self.json(403, {"error": "当前没有照度模拟权限。"})
-                if data.get("light") not in ("auto", "high", "low", "offline"):
-                    return self.json(400, {"error": "光照选项无效。"})
-                demo["light"] = data["light"]
-                return self.json(200, {})
-            if self.path != "/api/action":
-                return self.json(404, {"error": "接口不存在。"})
-            try:
-                seat.act(user, data.get("action"), data)
-            except RuleError as error:
-                return self.json(409, {"error": str(error)})
-            self.json(200, {"user": user, **seat.view(user)})
+            cookie = None
+            # Authorize and execute actions under the same seat lock as login and logout.
+            with seat.lock:
+                user = self.user()
+                if not user:
+                    status, payload = 401, {"error": "请登录。"}
+                elif self.path == "/api/logout":
+                    with token_lock:
+                        tokens.pop(self.token(), None)
+                    status, payload = 200, {}
+                    cookie = "seat=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/"
+                elif self.path == "/api/demo":
+                    if user != "admin" or cfg["light_source"] != "demo":
+                        status, payload = 403, {"error": "当前没有照度模拟权限。"}
+                    elif data.get("light") not in ("auto", "high", "low", "offline"):
+                        status, payload = 400, {"error": "光照选项无效。"}
+                    else:
+                        demo["light"] = data["light"]
+                        status, payload = 200, {}
+                elif self.path == "/api/action":
+                    try:
+                        seat.act(user, data.get("action"), data)
+                    except RuleError as error:
+                        status, payload = 409, {"error": str(error)}
+                    else:
+                        status, payload = 200, {"user": user, **seat.view(user)}
+                else:
+                    status, payload = 404, {"error": "接口不存在。"}
+            self.json(status, payload, cookie)
 
         def log_message(self, format, *args):
             pass
